@@ -368,8 +368,6 @@ $('#main').addEventListener('touchend',e=>{const s=swipe,t=e.changedTouches[0];s
 const WRONG={wrong:'That email and password don’t match.',stranger:'This account isn’t one of the two for this app.'};
 function gate(note=''){
   document.body.classList.add('out');dlg.close();$('#net').textContent='';$('#head').textContent='Sign in';
-  // No shared list to sign in to yet, so don't ask anyone for a password.
-  if(!URL_BASE&&!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){$('#head').textContent='Almost ready';$('#main').innerHTML='<p>The shared list isn’t connected yet, so nobody can sign in.</p>';return}
   if(!$('.in'))$('#main').innerHTML=`<form class="in" data-f="in"><label class="f"><b>Email</b><input id="em" name="email" type="email" autocomplete="username" autocapitalize="none" required></label><label class="f"><b>Password</b><input id="pw" name="password" type="password" autocomplete="current-password" required></label><p role="alert"></p><button class="btn go">Sign in</button><p>You stay signed in on this device.</p></form>`;
   $('.in [role=alert]').textContent=note;
 }

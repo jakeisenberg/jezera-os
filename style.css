@@ -9,6 +9,8 @@
 body[data-look=light]{color-scheme:light}body[data-look=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
+/* On a short page an iPhone home-screen app leaves the clock bar out of the height, which floats the tab bar up. */
+@media(display-mode:standalone){html{min-height:calc(100% + env(safe-area-inset-top,0px))}}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 h1,h2,h3{font-family:Gabarito,Figtree,sans-serif;line-height:1.1;margin:0;font-weight:700}
 button,input,select{font:inherit;color:inherit}
@@ -40,6 +42,8 @@ header .wrap{padding-top:calc(14px + env(safe-area-inset-top,0px));display:grid;
 .cats{text-align:center;font-size:13px;display:grid;justify-items:center;gap:4px}
 .cats svg{display:block;width:clamp(124px,18vw,190px);height:auto}
 nav{position:fixed;inset:auto 0 0;z-index:5;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom,0)}
+/* An iPhone lifts the bar up behind its keyboard, so put it away while someone types. */
+@media(pointer:coarse) and (max-width:899px){body:has(main :is(input,textarea):focus) nav{visibility:hidden}}
 nav button{min-height:58px;text-align:center;font-weight:600;font-size:14px;color:var(--mute)}
 nav button[aria-current]{color:var(--ink);box-shadow:inset 0 3px var(--ink)}
 nav .ic{display:block;width:22px;height:22px;margin:3px auto 2px}
@@ -66,7 +70,7 @@ nav .ic{display:block;width:22px;height:22px;margin:3px auto 2px}
 .slot button{min-height:44px;padding:0 4px 0 10px}
 .slot textarea{display:block;padding:8px;line-height:1.3;width:100%;font:inherit;color:inherit;background:none;border:1.5px solid transparent;border-radius:9px;resize:none;overflow:hidden;margin:0}
 .slot textarea::placeholder{color:var(--mute);opacity:.8}
-.slot textarea:hover{border-color:var(--line)}.slot textarea:focus{background:var(--card);border-color:var(--Jd);outline:0}
+@media(hover:hover){.slot textarea:hover{border-color:var(--line)}}.slot textarea:focus{background:var(--card);border-color:var(--Jd);outline:0}
 .duo{display:grid;gap:12px}
 .who{background:var(--J);border-radius:20px;padding:14px 12px 12px}
 .who.E{background:var(--E)}
@@ -163,6 +167,7 @@ input:not([type=checkbox]),select{min-height:46px;border:1.5px solid var(--mute)
 a{color:inherit}
 
 dialog{border:0;padding:0;background:var(--card);color:var(--ink);width:min(100%,480px);max-width:none;border-radius:22px;max-height:88dvh;overflow:auto}
+dialog:focus-visible{outline:0}
 dialog::backdrop{background:#150a1ecc}
 dialog>form,dialog>div{padding:20px 18px 22px;display:grid;gap:16px}
 dialog h2{font-size:24px;padding-right:48px}dialog p{margin:0;color:var(--mute)}
