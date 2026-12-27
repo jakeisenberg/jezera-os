@@ -1,5 +1,5 @@
 /* Lets the app open without a connection. V changes with every update (dev/stamp.mjs), which swaps in all the files together. */
-const V='a9dcca342109';
+const V='04073a4d91e5';
 const NAME='jezera-'+V; // other pages at the same address keep their own copies
 const FILES=['./','style.css','look.js','app.js','rules.js','sync.js','store.js','config.js','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','fonts/figtree.woff2','fonts/gabarito.woff2'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(NAME).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))))});

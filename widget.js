@@ -266,11 +266,17 @@ function makeStore({url,key,storage,fetch=globalThis.fetch.bind(globalThis),lock
 
 /* What the widget says about today. Follows the week page in app/app.js: same order, same plan and dinner wording. */
 
-function summary(S,cal,today){
-  const open=S.tasks.flatMap(t=>openCopies(t,today,today,today,S.log)).sort((a,b)=>b.late-a.late||isDaily(b.t)-isDaily(a.t));
+// One copy of a chore, named the way finish() names its check-off.
+const copyId=o=>o.t.id+'@'+o.orig;
+
+// ticked: ids of chores ticked on this widget a moment ago. They keep their place, checked, so a second tap puts one back instead of hitting the next.
+function summary(S,cal,today,ticked=[]){
+  const done=S.log.filter(l=>l.date===today&&ticked.includes(l.id)),log=S.log.filter(l=>!done.includes(l));
+  const tasks=S.tasks.map(t=>{const l=done.find(l=>l.t===t.id);return l&&!isDaily(t)?{...t,...l.back}:t});
+  const open=tasks.flatMap(t=>openCopies(t,today,today,today,log)).sort((a,b)=>b.late-a.late||isDaily(b.t)-isDaily(a.t));
   // Widgets can be seen without unlocking the phone, so health tasks are never named.
   const list=(p,health)=>open.filter(o=>o.owner===p&&!!o.t.health===health),person=p=>{
-    const h=list(p,true),todo=list(p,false).map(o=>({title:o.t.title,late:o.late>0,health:false}));
+    const h=list(p,true),todo=list(p,false).map(o=>{const id=copyId(o);return{title:o.t.title,late:o.late>0,health:false,id,done:done.some(l=>l.id===id)}});
     if(h.length)todo.push({title:h.length>1?'Health tasks':'Health task',late:h.some(o=>o.late>0),health:true});
     return{todo,did:S.log.some(l=>l.date===today&&l.owner===p)};
   };
@@ -279,7 +285,7 @@ function summary(S,cal,today){
   return{J:person('J'),E:person('E'),eve:[typed?.text.replace(/\s*\n\s*/g,', '),...events].filter(Boolean).join(', '),din:meal?.dish||meal?.p||''};
 }
 
-/* The Scriptable part: storage, sign-in and drawing. It only reads the list. widget/build.mjs joins this with the app's own rules and
+/* The Scriptable part: storage, sign-in and drawing. The only change it makes to the list is a tick, or taking one back. widget/build.mjs joins this with the app's own rules and
    syncing into app/widget.js. URL_BASE and KEY come from there too. */
 const SITE='https://jakeisenberg.github.io/jezera-os/',NAMES={J:'Jacob',E:'Ezera'};
 
@@ -299,19 +305,34 @@ const store=makeStore({url:URL_BASE,key:KEY,storage,fetch:net}),today=()=>fmt(ne
 const last=()=>{try{return JSON.parse(storage.getItem('jezera-events'))||{}}catch{return{}}};
 
 // 'ok', 'old' (no connection) or 'out' (needs signing in).
+const sync=()=>store.sync().then(()=>'ok',e=>e instanceof SignedOut?'out':'old');
 async function refresh(){
-  try{await store.sync()}catch(e){return e instanceof SignedOut?'out':'old'}
+  const state=await sync();if(state!=='ok')return state;
   let cal=last();try{cal=await store.events(today(),add(today(),7),Intl.DateTimeFormat().resolvedOptions().timeZone)}catch{}
   storage.setItem('jezera-events',JSON.stringify({events:cal.events||[],status:cal.status||{},at:Date.now()}));return'ok';
+}
+
+// Chores ticked here in the last two minutes. Kept in a file, because Scriptable may draw the result in a separate run.
+const ticked=()=>{try{return JSON.parse(storage.getItem('jezera-ticked')).filter(x=>Date.now()-x.at<12e4)}catch{return[]}};
+// A tap names the exact copy that was on screen, "done a@2026-12-26" or "back a@2026-12-26", so a widget that's behind can't finish a different one.
+// Fetch first: if the other person already did it, their check-off stands.
+async function tap(action){
+  const[what,id]=action.split(' '),state=await sync();if(state==='out')return state;
+  const S=fromRows(store.s.local),before=toRows(S),T=today(),entry=S.log.find(l=>l.id===id&&l.date===T);
+  if(what==='back'){if(!entry)return state;unfinish(S.tasks.find(t=>t.id===entry.t),entry,S.log)}
+  else{const o=S.tasks.flatMap(t=>openCopies(t,T,T,T,S.log)).find(o=>o.ready&&copyId(o)===id);if(!o)return state;finish(o.t,T,store.s.who,S.log)}
+  apply(store.s.local,before,toRows(S));store.save();
+  storage.setItem('jezera-ticked',JSON.stringify([...ticked().filter(x=>x.id!==id),...what==='done'?[{id,at:Date.now()}]:[]]));
+  return state==='ok'?sync():state;
 }
 
 const two=(light,dark)=>Color.dynamic(new Color(light),new Color(dark));
 const INK=two('#241531','#f4eef8'),MUTE=two('#66586f','#b5a8c0'),CARD=two('#ffffff','#211829'),LATE=two('#c01f3a','#ff8b9b'),OWN={J:two('#2a3da6','#b9c6ff'),E:two('#8f3e00','#ffc48a')};
 const say=(box,t,font,color,lines=1)=>{const x=box.addText(t);x.font=font;x.textColor=color;x.lineLimit=lines};
-const line=(box,symbol,tint,t,color,lines)=>{
+const line=(box,symbol,tint,t,color,lines,size=10)=>{
   const r=box.addStack();r.spacing=6;r.centerAlignContent();
-  const i=r.addImage(SFSymbol.named(symbol).image);i.imageSize=new Size(10,10);i.tintColor=tint;
-  say(r,t,Font.systemFont(13),color,lines);r.addSpacer();
+  const i=r.addImage(SFSymbol.named(symbol).image);i.imageSize=new Size(size,size);i.tintColor=tint;
+  say(r,t,Font.systemFont(13),color,lines);r.addSpacer();return r;
 };
 // How tall each size is on this iPhone, less the edges, so a long list stops before it runs out of the bottom.
 function room(large){
@@ -320,32 +341,38 @@ function room(large){
 }
 function draw(family,state){
   const w=new ListWidget();w.backgroundColor=CARD;w.setPadding(14,16,14,16);w.url=state==='out'?URLScheme.forRunningScript():SITE;
-  const now=new Date(),soon=new Date(now.getTime()+9e5),midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1,0,0,5);w.refreshAfterDate=soon<midnight?soon:midnight;
+  const now=new Date(),recent=ticked(),soon=new Date(now.getTime()+(recent.length?12e4:9e5)),midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1,0,0,5);w.refreshAfterDate=soon<midnight?soon:midnight;
   const me=store.s.who;
   if(!me){
     say(w,'Jezera OS',Font.boldRoundedSystemFont(15),INK);w.addSpacer(6);say(w,'Tap to sign in. You only do this once.',Font.systemFont(13),MUTE,3);w.addSpacer();return w;
   }
-  const T=today(),cal={events:[],status:{},...last()},s=summary(fromRows(store.s.local),cal,T),large=/large/i.test(family),small=!large&&family!=='medium';
+  const T=today(),cal={events:[],status:{},...last()},s=summary(fromRows(store.s.local),cal,T,recent.map(x=>x.id)),large=/large/i.test(family),small=!large&&family!=='medium';
   const day=d=>d.toLocaleDateString('en-US',{weekday:'short'})+' '+d.getDate(),at=new Date(cal.at||0);
   const note=state==='out'?'Sign in again':state==='old'&&cal.at?'As of '+(fmt(at)===T?at.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):day(at)):day(now);
   const foot=[['moon.fill',s.eve,'No plans tonight'],['fork.knife',s.din,'No dinner yet']].filter(f=>!small||f[1]);
-  const below=large?74:small?foot.length*18+4:22,max=Math.max(2,Math.floor((room(large)-21-below+4)/19.5));
+  // Rows share the space above tonight and dinner: up to 30 points each, which is easier to tap, and never under 19.
+  const below=large?74:small?foot.length*18+4:22,free=room(large)-21-below,max=Math.max(2,Math.floor(free/19));
 
-  const people=small?[me]:[me,me==='J'?'E':'J'],spare=max-Math.max(...people.map(p=>s[p].todo.length));
+  const people=small?[me]:[me,me==='J'?'E':'J'],most=Math.min(max,Math.max(1,...people.map(p=>s[p].todo.length))),tall=Math.min(30,free/most),spare=free-most*tall;
   const cols=w.addStack();cols.spacing=14;
   for(const p of people){
-    const c=cols.addStack();c.layoutVertically();c.spacing=4;
-    const h=c.addStack();h.centerAlignContent();say(h,NAMES[p],Font.boldRoundedSystemFont(14),OWN[p]);h.addSpacer();
+    const c=cols.addStack();c.layoutVertically();
+    const h=c.addStack();h.centerAlignContent();h.setPadding(0,0,4,0);say(h,NAMES[p],Font.boldRoundedSystemFont(14),OWN[p]);h.addSpacer();
     if(p===people.at(-1))say(h,note,Font.mediumSystemFont(11),state==='out'?LATE:MUTE);
     const{todo,did}=s[p],shown=todo.length>max?todo.slice(0,max-1):todo;
-    for(const i of shown)line(c,i.late?'exclamationmark.circle.fill':i.health?'heart.fill':'circle.fill',i.late?LATE:OWN[p],i.title,i.late?LATE:INK);
+    for(const i of shown){
+      const late=i.late&&!i.done,r=line(c,i.health?'heart.fill':i.done?'checkmark.circle.fill':late?'exclamationmark.circle':'circle',late?LATE:OWN[p],i.title,late?LATE:i.done?MUTE:INK,1,14),y=(tall-15.5)/2;
+      r.setPadding(y,0,y,0);if(!i.id||state==='out')continue;
+      r.backgroundColor=new Color('#ffffff',.01); // invisible, but it makes the empty part of the row take taps too
+      r.setAction((i.done?'Not done after all: ':'Mark done: ')+i.title,{id:(i.done?'back ':'done ')+i.id});
+    }
     if(!todo.length)say(c,did?'All done':'Nothing today',Font.systemFont(13),MUTE);
     else if(shown.length<todo.length)say(c,`and ${todo.length-shown.length} more`,Font.systemFont(13),MUTE);
   }
   w.addSpacer();
   const f=w.addStack();f.spacing=small||large?4:14;if(small||large)f.layoutVertically();
   // Tonight and dinner wrap to a second line when the lists above leave room. Stacked in the small size, each needs its own.
-  foot.forEach(([symbol,t,none],i)=>line(f,symbol,MUTE,t||none,t?INK:MUTE,large||spare>(small?i:0)?2:1));
+  foot.forEach(([symbol,t,none],i)=>line(f,symbol,MUTE,t||none,t?INK:MUTE,large||spare>=(small?i+1:1)*16?2:1));
   return w;
 }
 
@@ -362,10 +389,10 @@ async function signIn(){
 async function inApp(){
   if(store.s.session){
     const a=new Alert();a.title='Jezera OS';a.message=`Signed in as ${NAMES[store.s.who]} on this phone.`;a.addAction('See the widget');a.addDestructiveAction('Sign out');a.addCancelAction('Close');
-    const n=await a.presentAlert();if(n===1)await store.signOut();if(n!==0)return;
+    const n=await a.presentAlert();if(n===1){await store.signOut();storage.removeItem('jezera-ticked')}if(n!==0)return;
   }
   let state;do{if(!store.s.session)await signIn();if(!store.s.session)return;state=await refresh()}while(state==='out');
   await draw('medium',state).presentMedium();
 }
-if(config.runsInWidget)Script.setWidget(draw(config.widgetFamily,store.s.who?await refresh():'out'));else await inApp();
+if(config.runsInWidget){const a=args.widgetAction;Script.setWidget(draw(config.widgetFamily,!store.s.who?'out':a?await tap(a.id):await refresh()))}else await inApp();
 Script.complete();
