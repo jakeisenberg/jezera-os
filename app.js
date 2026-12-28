@@ -196,7 +196,8 @@ function draw(){
   $('#head').textContent=`${nice(w)} – ${w.slice(0,7)===end.slice(0,7)?toDate(end).getDate():nice(end)}`;
   const f=S.tasks.find(t=>/feed.*cat|^cat food/i.test(t.title)),fl=f&&S.log.find(l=>l.t===f.id&&l.date===T);
   $('#cats').innerHTML=f?cats(!!fl,fl?.by):'';
-  $('#nav').innerHTML=[['week','Week','week'],['shop','Shopping','bag'],['meals','Meals','fork'],['dec','Decisions','ask'],['travel','Travel','trip']].map(([k,l,i])=>`<button data-a="tab" data-t="${k}" ${ui.tab===k?'aria-current="page"':''}>${ic(i)}${l}</button>`).join('');
+  const buy=S.shop.filter(i=>!i.done).length;
+  $('#nav').innerHTML=[['week','Week','week'],['shop','Shopping','bag'],['meals','Meals','fork'],['dec','Decisions','ask'],['travel','Travel','trip']].map(([k,l,i])=>`<button data-a="tab" data-t="${k}" ${ui.tab===k?'aria-current="page"':''}${k==='shop'&&buy?` aria-label="Shopping, ${buy} to buy"`:''}>${ic(i)}${l}${k==='shop'&&buy?`<span class="count">${buy>99?'99+':buy}</span>`:''}</button>`).join('');
   $('#as').innerHTML=['J','E'].map(p=>`<button class="${p}" data-a="who" data-p="${p}" aria-pressed="${ui.show.includes(p)}">${N[p]}</button>`).join('');
   $('#as').style.visibility=ui.tab==='week'||ui.tab==='travel'?'':'hidden';
   const main=$('#main'),kept=[...main.querySelectorAll('input,select')].map(e=>[e.id,e.value]),on=main.contains(document.activeElement)&&document.activeElement.id,older=main.querySelector('details')?.open;
